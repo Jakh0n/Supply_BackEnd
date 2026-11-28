@@ -13,6 +13,7 @@ const {
   transitionOrderStatus,
 } = require("../services/stockService");
 const { getWorkerBranch } = require("../utils/workerBranch");
+const { buildRequestedDateFilter } = require("../utils/requestedDateFilter");
 const {
   applyReceiptToOrder,
   workerCanSubmitReceipt,
@@ -120,11 +121,13 @@ router.get("/", authenticate, async (req, res) => {
       filter.branch = branch;
     }
 
-    if (date) {
-      const startDate = new Date(date);
-      const endDate = new Date(date);
-      endDate.setDate(endDate.getDate() + 1);
-      filter.requestedDate = { $gte: startDate, $lt: endDate };
+    const requestedDateFilter = buildRequestedDateFilter({
+      date,
+      dateFrom: req.query.dateFrom,
+      dateTo: req.query.dateTo,
+    });
+    if (requestedDateFilter) {
+      filter.requestedDate = requestedDateFilter;
     }
 
     if (status && status !== "all") {
@@ -447,13 +450,11 @@ router.put(
   },
 );
 
-function buildEditorDrinkOrderFilter({ date, branch }) {
+function buildEditorDrinkOrderFilter({ date, dateFrom, dateTo, branch }) {
   const filter = {};
-  if (date) {
-    const startDate = new Date(date);
-    const endDate = new Date(date);
-    endDate.setDate(endDate.getDate() + 1);
-    filter.requestedDate = { $gte: startDate, $lt: endDate };
+  const requestedDateFilter = buildRequestedDateFilter({ date, dateFrom, dateTo });
+  if (requestedDateFilter) {
+    filter.requestedDate = requestedDateFilter;
   }
   if (branch) {
     filter.branch = branch;
@@ -474,6 +475,8 @@ router.patch(
       .isLength({ max: 500 })
       .withMessage("Admin notes cannot exceed 500 characters"),
     body("date").optional().isISO8601().withMessage("Invalid date"),
+    body("dateFrom").optional().isISO8601().withMessage("Invalid start date"),
+    body("dateTo").optional().isISO8601().withMessage("Invalid end date"),
     body("branch").optional().isString(),
     body("scope")
       .optional()
@@ -490,10 +493,18 @@ router.patch(
         });
       }
 
-      const { status, adminNotes, date, branch, scope = "all" } = req.body;
+      const {
+        status,
+        adminNotes,
+        date,
+        dateFrom,
+        dateTo,
+        branch,
+        scope = "all",
+      } = req.body;
       const filter =
         scope === "filtered"
-          ? buildEditorDrinkOrderFilter({ date, branch })
+          ? buildEditorDrinkOrderFilter({ date, dateFrom, dateTo, branch })
           : {};
 
       const updateResult = await transitionManyOrderStatuses({
