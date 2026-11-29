@@ -4,23 +4,46 @@ const { authenticate, requireAdmin } = require('../middleware/auth')
 const User = require('../models/User')
 const Order = require('../models/Order')
 const Branch = require('../models/Branch')
+const DrinkOrder = require('../models/DrinkOrder')
+const { getWorkerBranch } = require('../utils/workerBranch')
 
 const router = express.Router()
 
-// Get branch names for workers (authenticated users)
+// Get branch names (authenticated users).
+// The Branch collection is often empty or stale, while orders store the branch
+// as a free-text name (worker.branch or the worker's username). So the list is
+// the union of: Branch docs, active workers' branches, and every branch name
+// that appears on orders / drink orders. Otherwise filters and PDF exports
+// silently skip branches that are missing from the list.
 router.get('/names', authenticate, async (req, res) => {
 	try {
-		// Get all active branches from the Branch collection
-		const branches = await Branch.find({ isActive: true })
-			.select('name')
-			.sort({ name: 1 })
+		const [branchDocs, workers, orderBranches, drinkOrderBranches] = await Promise.all([
+			Branch.find({ isActive: true }).select('name').lean(),
+			User.find({ position: 'worker', isActive: { $ne: false } })
+				.select('username branch')
+				.lean(),
+			Order.distinct('branch'),
+			DrinkOrder.distinct('branch'),
+		])
 
-		const branchNames = branches.map(branch => ({
-			name: branch.name,
-			activeWorkers: 0, // Workers don't need these stats
-			totalOrders: 0,
-			pendingOrders: 0,
-		}))
+		const names = new Set()
+		const add = name => {
+			const trimmed = typeof name === 'string' ? name.trim() : ''
+			if (trimmed) names.add(trimmed)
+		}
+		branchDocs.forEach(b => add(b.name))
+		workers.forEach(w => add(getWorkerBranch(w)))
+		orderBranches.forEach(add)
+		drinkOrderBranches.forEach(add)
+
+		const branchNames = [...names]
+			.sort((a, b) => a.localeCompare(b))
+			.map(name => ({
+				name,
+				activeWorkers: 0, // Workers don't need these stats
+				totalOrders: 0,
+				pendingOrders: 0,
+			}))
 
 		res.json({
 			branches: branchNames,

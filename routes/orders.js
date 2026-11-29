@@ -998,6 +998,9 @@ router.get(
 
       // Calculate date range based on month/year or timeframe
       const now = new Date();
+      // Month view matches the order list / PDF exports (by delivery date);
+      // rolling timeframes keep using creation time.
+      let dateField = "createdAt";
       let startDate = new Date();
       let previousStartDate = new Date();
 
@@ -1020,6 +1023,7 @@ router.get(
 
         // Override now with endDate for month/year filtering
         now.setTime(endDate.getTime());
+        dateField = "requestedDate";
       } else {
         // Use existing timeframe logic
         switch (timeframe) {
@@ -1049,7 +1053,7 @@ router.get(
       const currentPeriodAnalytics = await Order.aggregate([
         {
           $match: {
-            createdAt: { $gte: startDate, $lte: now },
+            [dateField]: { $gte: startDate, $lt: now },
           },
         },
         {
@@ -1119,7 +1123,7 @@ router.get(
       const previousPeriodAnalytics = await Order.aggregate([
         {
           $match: {
-            createdAt: { $gte: previousStartDate, $lt: startDate },
+            [dateField]: { $gte: previousStartDate, $lt: startDate },
           },
         },
         {
