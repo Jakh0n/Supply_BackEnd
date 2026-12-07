@@ -38,6 +38,7 @@ const allowedOrigins = [
 	'http://localhost:3000',
 	'https://depo-backend-vr7u.onrender.com',
 	'https://kingkebaborder.vercel.app',
+	"https://supply-front-end.vercel.app"
 ].filter(Boolean)
 
 app.use(
